@@ -9,7 +9,9 @@ import json
 import unittest
 import urllib.error
 from contextlib import redirect_stderr, redirect_stdout
+from typing import Final
 from unittest import mock
+from urllib.request import Request
 
 from svdb_connector import (
     DEFAULT_TIMEOUT,
@@ -19,7 +21,7 @@ from svdb_connector import (
     main,
 )
 
-API = "https://svdb.positive.security/api/vuln/"
+API: Final = "https://svdb.positive.security/api/vuln/"
 
 
 def record(
@@ -57,32 +59,35 @@ def http_error(code: int) -> urllib.error.HTTPError:
     return urllib.error.HTTPError(API, code, "error", email.message.Message(), None)
 
 
+# Each test method gets the mock of urlopen as its urlopen argument.
 @mock.patch("svdb_connector.urlopen", autospec=True)
 class GetAdjustedSeverityTest(unittest.TestCase):
-    def requested_url(self, urlopen):
-        return urlopen.call_args.args[0].full_url
+    def requested_url(self, urlopen: mock.MagicMock) -> str:
+        """Return the URL of the request urlopen was last called with."""
+        request: Request = urlopen.call_args.args[0]
+        return request.full_url
 
     # --- one per status ---
 
-    def test_normal_cve_is_ok(self, urlopen):
+    def test_normal_cve_is_ok(self, urlopen: mock.MagicMock) -> None:
         urlopen.return_value = json_response(record())
         self.assertEqual(get_adjusted_severity("CVE-2021-44228"), (Status.OK, 9.6))
         self.assertEqual(self.requested_url(urlopen), API + "CVE-2021-44228")
         urlopen.assert_called_once_with(mock.ANY, timeout=DEFAULT_TIMEOUT)
 
-    def test_disputed(self, urlopen):
+    def test_disputed(self, urlopen: mock.MagicMock) -> None:
         urlopen.return_value = json_response(
             record(record_status="disputed", reprio_severity=3.2, reprio_severity_int=3)
         )
         self.assertEqual(get_adjusted_severity("CVE-2023-1234"), (Status.DISPUTED, 3.2))
 
-    def test_rejected(self, urlopen):
+    def test_rejected(self, urlopen: mock.MagicMock) -> None:
         urlopen.return_value = json_response(
             record(record_status="rejected", reprio_severity=0.5, reprio_severity_int=1)
         )
         self.assertEqual(get_adjusted_severity("CVE-2023-1234"), (Status.REJECTED, 0.5))
 
-    def test_no_adjusted_severity(self, urlopen):
+    def test_no_adjusted_severity(self, urlopen: mock.MagicMock) -> None:
         urlopen.return_value = json_response(
             record(reprio_severity=None, reprio_severity_int=None)
         )
@@ -90,7 +95,7 @@ class GetAdjustedSeverityTest(unittest.TestCase):
             get_adjusted_severity("CVE-2023-1234"), (Status.NO_ADJUSTED_SEVERITY, None)
         )
 
-    def test_not_found(self, urlopen):
+    def test_not_found(self, urlopen: mock.MagicMock) -> None:
         urlopen.side_effect = http_error(404)
         self.assertEqual(
             get_adjusted_severity("CVE-2099-0001"), (Status.NOT_FOUND, None)
@@ -98,7 +103,7 @@ class GetAdjustedSeverityTest(unittest.TestCase):
 
     # --- GHSA ---
 
-    def test_ghsa(self, urlopen):
+    def test_ghsa(self, urlopen: mock.MagicMock) -> None:
         urlopen.return_value = json_response(
             record(
                 vuln_id="GHSA-m5w8-4gq2-6f8x", reprio_severity=7, reprio_severity_int=7
@@ -112,7 +117,7 @@ class GetAdjustedSeverityTest(unittest.TestCase):
 
     # --- edge cases of the mapping ---
 
-    def test_awaiting_analysis_counts_as_ok(self, urlopen):
+    def test_awaiting_analysis_counts_as_ok(self, urlopen: mock.MagicMock) -> None:
         urlopen.return_value = json_response(
             record(
                 record_status="awaiting-analysis",
@@ -123,7 +128,7 @@ class GetAdjustedSeverityTest(unittest.TestCase):
         self.assertEqual(get_adjusted_severity(" cve-2026-120614 "), (Status.OK, 6.0))
         self.assertEqual(self.requested_url(urlopen), API + "CVE-2026-120614")
 
-    def test_falls_back_to_int_severity(self, urlopen):
+    def test_falls_back_to_int_severity(self, urlopen: mock.MagicMock) -> None:
         urlopen.return_value = json_response(
             record(reprio_severity=None, reprio_severity_int=7)
         )
@@ -131,7 +136,7 @@ class GetAdjustedSeverityTest(unittest.TestCase):
         self.assertEqual((status, severity), (Status.OK, 7))
         self.assertIsInstance(severity, int)
 
-    def test_rejected_wins_over_missing_severity(self, urlopen):
+    def test_rejected_wins_over_missing_severity(self, urlopen: mock.MagicMock) -> None:
         urlopen.return_value = json_response(
             record(
                 record_status="rejected", reprio_severity=None, reprio_severity_int=None
@@ -143,7 +148,7 @@ class GetAdjustedSeverityTest(unittest.TestCase):
 
     # --- failures raise instead of returning a status ---
 
-    def test_invalid_id_raises_value_error(self, urlopen):
+    def test_invalid_id_raises_value_error(self, urlopen: mock.MagicMock) -> None:
         invalid_ids = [
             "",
             "CVE-2023",
@@ -158,27 +163,33 @@ class GetAdjustedSeverityTest(unittest.TestCase):
                 get_adjusted_severity(vuln_id)
         urlopen.assert_not_called()
 
-    def test_server_error_raises_svdb_error(self, urlopen):
+    def test_server_error_raises_svdb_error(self, urlopen: mock.MagicMock) -> None:
         urlopen.side_effect = http_error(503)
         with self.assertRaises(SvdbError):
             get_adjusted_severity("CVE-2023-1234")
 
-    def test_network_error_raises_svdb_error(self, urlopen):
+    def test_network_error_raises_svdb_error(self, urlopen: mock.MagicMock) -> None:
         urlopen.side_effect = urllib.error.URLError("connection refused")
         with self.assertRaises(SvdbError):
             get_adjusted_severity("CVE-2023-1234")
 
-    def test_answer_that_is_not_json_raises_svdb_error(self, urlopen):
+    def test_answer_that_is_not_json_raises_svdb_error(
+        self, urlopen: mock.MagicMock
+    ) -> None:
         urlopen.return_value = response(b"<html>maintenance</html>")
         with self.assertRaises(SvdbError):
             get_adjusted_severity("CVE-2023-1234")
 
-    def test_answer_that_is_not_a_record_raises_svdb_error(self, urlopen):
+    def test_answer_that_is_not_a_record_raises_svdb_error(
+        self, urlopen: mock.MagicMock
+    ) -> None:
         urlopen.return_value = json_response(["CVE-2023-1234"])
         with self.assertRaises(SvdbError):
             get_adjusted_severity("CVE-2023-1234")
 
-    def test_unknown_record_status_raises_svdb_error(self, urlopen):
+    def test_unknown_record_status_raises_svdb_error(
+        self, urlopen: mock.MagicMock
+    ) -> None:
         for record_status in ("something-new", None, ["active"]):
             urlopen.return_value = json_response(record(record_status=record_status))
             with (
@@ -190,7 +201,7 @@ class GetAdjustedSeverityTest(unittest.TestCase):
 
 @mock.patch("svdb_connector.urlopen", autospec=True)
 class MainTest(unittest.TestCase):
-    def test_prints_one_line_per_id(self, urlopen):
+    def test_prints_one_line_per_id(self, urlopen: mock.MagicMock) -> None:
         urlopen.side_effect = [json_response(record()), http_error(404)]
         with redirect_stdout(io.StringIO()) as stdout:
             exit_status = main(["CVE-2021-44228", "CVE-2099-0001"])
@@ -200,7 +211,9 @@ class MainTest(unittest.TestCase):
             "CVE-2021-44228\tOK\t9.6\nCVE-2099-0001\tnot-found\tNone\n",
         )
 
-    def test_reports_errors_on_stderr_and_exits_with_1(self, urlopen):
+    def test_reports_errors_on_stderr_and_exits_with_1(
+        self, urlopen: mock.MagicMock
+    ) -> None:
         urlopen.return_value = json_response(record())
         with (
             redirect_stdout(io.StringIO()) as stdout,
@@ -211,7 +224,7 @@ class MainTest(unittest.TestCase):
         self.assertEqual(stdout.getvalue(), "CVE-2021-44228\tOK\t9.6\n")
         self.assertIn("not a CVE or GHSA id: 'not-an-id'", stderr.getvalue())
 
-    def test_no_ids_is_a_usage_error(self, urlopen):
+    def test_no_ids_is_a_usage_error(self, urlopen: mock.MagicMock) -> None:
         with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
             main([])
         self.assertEqual(raised.exception.code, 2)

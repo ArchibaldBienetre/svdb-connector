@@ -25,6 +25,10 @@ py-modules = ["svdb_connector"]
 [tool.setuptools.dynamic]
 version = { attr = "svdb_connector.__version__" }
 
+[tool.mypy]
+strict = true
+files = ["svdb_connector.py", "test_svdb_connector.py"]
+
 [tool.coverage.run]
 branch = true
 include = ["svdb_connector.py"]

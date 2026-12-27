@@ -74,11 +74,15 @@ have terms (see [Licence and sources](https://svdb.positive.security/legal)).
 ```console
 python -m unittest -v                     # the tests mock all HTTP requests
 pip install -r requirements-tests.txt
+python -m mypy                            # type check, in strict mode
 python -m coverage run -m unittest && python -m coverage report
 ```
 
+The code is fully typed: mypy runs in strict mode (configured in
+`pyproject.toml`), so every function needs type annotations.
+
 On every push to `main` and every pull request, GitHub Actions builds the
-package and runs the tests with coverage on Python 3.12 to 3.15.
+package, type-checks it and runs the tests with coverage on Python 3.12 to 3.15.
 
 ## License
 

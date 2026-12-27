@@ -30,23 +30,23 @@ import urllib.error
 import urllib.parse
 from collections.abc import Sequence
 from http import HTTPStatus
-from typing import Any, TypeGuard
+from typing import Any, Final, TypeGuard
 from urllib.request import Request, urlopen
 
-BASE_URL = "https://svdb.positive.security"
-USER_AGENT = f"svdb-connector/{__version__} (Python urllib)"
-DEFAULT_TIMEOUT = 10.0
+BASE_URL: Final = "https://svdb.positive.security"
+USER_AGENT: Final = f"svdb-connector/{__version__} (Python urllib)"
+DEFAULT_TIMEOUT: Final = 10.0
 
 # The id format of the CVE Record Format schema, and GitHub's GHSA id format.
 # re.ASCII stops IGNORECASE from matching non-ASCII letters, such as the long s
 # (U+017F) for "s".
-_CVE_RE = re.compile(r"CVE-[0-9]{4}-[0-9]{4,19}", re.IGNORECASE | re.ASCII)
-_GHSA_RE = re.compile(
+_CVE_RE: Final = re.compile(r"CVE-[0-9]{4}-[0-9]{4,19}", re.IGNORECASE | re.ASCII)
+_GHSA_RE: Final = re.compile(
     r"GHSA(?:-[23456789cfghjmpqrvwx]{4}){3}", re.IGNORECASE | re.ASCII
 )
 
 # SVDB's record_status values (schema v4.9).
-_KNOWN_RECORD_STATUSES = frozenset(
+_KNOWN_RECORD_STATUSES: Final = frozenset(
     {"active", "awaiting-analysis", "disputed", "rejected"}
 )
 

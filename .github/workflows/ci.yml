@@ -36,6 +36,11 @@ jobs:
       - name: Build wheel and sdist
         run: python -m build
 
+      # Strict mode, configured in pyproject.toml: every function must be typed.
+      # Each job checks against its own Python version's standard library.
+      - name: Type check
+        run: python -m mypy
+
       # Exits non-zero, and so fails the job, if any test fails.
       - name: Run tests with coverage
         run: python -m coverage run -m unittest -v
