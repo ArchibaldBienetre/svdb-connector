@@ -74,7 +74,7 @@ pip install coverage
 python -m coverage run -m unittest && python -m coverage report
 ```
 
-On every push to `master` and every pull request, GitHub Actions builds the
+On every push to `main` and every pull request, GitHub Actions builds the
 package and runs the tests with coverage on Python 3.12 to 3.15.
 
 ## License
