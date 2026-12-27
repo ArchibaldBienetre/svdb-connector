@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+
+# build output
+build/
+dist/
+*.egg-info/
+
+# coverage output
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
