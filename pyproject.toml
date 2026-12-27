@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "svdb-connector"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Look up the status and adjusted severity of a CVE or GHSA id in SVDB (svdb.positive.security)."
 readme = "README.md"
 license = "MIT"
@@ -16,8 +16,14 @@ classifiers = [
     "Topic :: Security",
 ]
 
+[project.urls]
+Repository = "https://github.com/ArchibaldBienetre/svdb-connector"
+
 [tool.setuptools]
 py-modules = ["svdb_connector"]
+
+[tool.setuptools.dynamic]
+version = { attr = "svdb_connector.__version__" }
 
 [tool.coverage.run]
 branch = true

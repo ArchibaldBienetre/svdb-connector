@@ -1,7 +1,7 @@
-"""Connector for SVDB, the Structured Vulnerability Database (https://svdb.positive.security/).
+"""Look up CVE and GHSA ids in SVDB, the Structured Vulnerability Database.
 
-Looks up one CVE or GHSA id and returns the record's status and its adjusted
-severity (``reprio_severity``), with :func:`get_adjusted_severity`.
+:func:`get_adjusted_severity` returns a record's status and its adjusted
+severity (``reprio_severity``) from https://svdb.positive.security/.
 
 The record comes from ``/api/vuln/<id>``, the JSON endpoint the site's own
 ``/vuln/<id>`` page loads it from. Records are keyed by CVE id, or by GHSA id
@@ -11,29 +11,44 @@ SVDB asks automated clients not to crawl it record by record or send
 high-volume queries. For bulk work (a full sync, thousands of ids) use its
 CSV/SQLite exports at https://svdb.positive.security/downloads instead; their
 licence needs a person's explicit confirmation before download. The data is
-free for internal use; other uses have terms (https://svdb.positive.security/legal).
+free for internal use; other uses have terms
+(https://svdb.positive.security/legal).
 
-Usage from the command line: ``python svdb_connector.py CVE-2026-120614 ...``
+Command line: ``python svdb_connector.py CVE-2026-120614 ...``
 """
 
+__all__ = ["Severity", "Status", "SvdbError", "get_adjusted_severity", "main"]
+__version__ = "0.1.0"
+
+import argparse
 import enum
 import http.client
 import json
 import re
+import sys
 import urllib.error
 import urllib.parse
-from typing import Any
+from collections.abc import Sequence
+from http import HTTPStatus
+from typing import Any, TypeGuard
 from urllib.request import Request, urlopen
 
 BASE_URL = "https://svdb.positive.security"
-USER_AGENT = "svdb-connector/1.0 (Python urllib)"
+USER_AGENT = f"svdb-connector/{__version__} (Python urllib)"
 DEFAULT_TIMEOUT = 10.0
 
-_CVE_RE = re.compile(r"CVE-\d{4}-\d{4,}", re.IGNORECASE)
-_GHSA_RE = re.compile(r"GHSA(?:-[23456789cfghjmpqrvwx]{4}){3}", re.IGNORECASE)
+# The id format of the CVE Record Format schema, and GitHub's GHSA id format.
+# re.ASCII stops IGNORECASE from matching non-ASCII letters, such as the long s
+# (U+017F) for "s".
+_CVE_RE = re.compile(r"CVE-[0-9]{4}-[0-9]{4,19}", re.IGNORECASE | re.ASCII)
+_GHSA_RE = re.compile(
+    r"GHSA(?:-[23456789cfghjmpqrvwx]{4}){3}", re.IGNORECASE | re.ASCII
+)
 
 # SVDB's record_status values (schema v4.9).
-_KNOWN_RECORD_STATUSES = frozenset({"active", "awaiting-analysis", "disputed", "rejected"})
+_KNOWN_RECORD_STATUSES = frozenset(
+    {"active", "awaiting-analysis", "disputed", "rejected"}
+)
 
 type Severity = float | int | None
 
@@ -70,10 +85,12 @@ class Status(enum.StrEnum):
 
 
 class SvdbError(Exception):
-    """SVDB could not be reached, or answered with something this module does not understand."""
+    """SVDB could not be reached, or sent an answer this module does not understand."""
 
 
-def get_adjusted_severity(vuln_id: str, *, timeout: float = DEFAULT_TIMEOUT) -> tuple[Status, Severity]:
+def get_adjusted_severity(
+    vuln_id: str, *, timeout: float = DEFAULT_TIMEOUT
+) -> tuple[Status, Severity]:
     """Return ``(status, adjusted_severity)`` for a CVE or GHSA id.
 
     ``adjusted_severity`` is the record's ``reprio_severity`` as a float. If
@@ -85,7 +102,8 @@ def get_adjusted_severity(vuln_id: str, *, timeout: float = DEFAULT_TIMEOUT) -> 
     - ``NOT_FOUND``: SVDB has no record for the id. Severity is None.
     - ``REJECTED``: rejected CVE or withdrawn advisory. Severity is SVDB's
       value if it has one, else None.
-    - ``NO_ADJUSTED_SEVERITY``: the record has no adjusted severity. Severity is None.
+    - ``NO_ADJUSTED_SEVERITY``: the record has no adjusted severity. Severity
+      is None.
     - ``DISPUTED``: the vulnerability's validity is disputed.
     - ``OK``: everything else.
 
@@ -113,19 +131,22 @@ def _normalize_id(vuln_id: str) -> str:
 
 
 def _fetch_record(vuln_id: str, timeout: float) -> dict[str, Any] | None:
-    """The record as a dict, or None if SVDB has none (HTTP 404)."""
+    """Return the record as a dict, or None if SVDB has none (HTTP 404)."""
     url = f"{BASE_URL}/api/vuln/{urllib.parse.quote(vuln_id)}"
-    request = Request(url, headers={"Accept": "application/json", "User-Agent": USER_AGENT})
+    headers = {"Accept": "application/json", "User-Agent": USER_AGENT}
+    request = Request(url, headers=headers)
     try:
-        # Follows redirects: SVDB sends an id that was replaced on to the record that replaced it.
+        # Follows redirects: SVDB sends a request for an id that was replaced
+        # on to the record that replaced it.
         with urlopen(request, timeout=timeout) as response:
             body = response.read()
     except urllib.error.HTTPError as exc:
         exc.close()  # it holds the error response
-        if exc.code == 404:
+        if exc.code == HTTPStatus.NOT_FOUND:
             return None
         raise SvdbError(f"SVDB answered HTTP {exc.code} for {vuln_id}") from exc
-    except (OSError, http.client.HTTPException) as exc:  # URLError, timeouts, dropped connections
+    except (OSError, http.client.HTTPException) as exc:
+        # URLError (DNS, refused connection, TLS), timeouts, dropped connections
         raise SvdbError(f"could not fetch {vuln_id} from SVDB: {exc}") from exc
 
     try:
@@ -139,8 +160,14 @@ def _fetch_record(vuln_id: str, timeout: float) -> dict[str, Any] | None:
 
 def _classify(record: dict[str, Any]) -> tuple[Status, Severity]:
     record_status = record.get("record_status")
-    if record_status not in _KNOWN_RECORD_STATUSES:
-        raise SvdbError(f"unknown record_status {record_status!r} for {record.get('vuln_id')}")
+    # The type check comes first: an unhashable value, such as a list, would
+    # make the set lookup raise TypeError.
+    if (
+        not isinstance(record_status, str)
+        or record_status not in _KNOWN_RECORD_STATUSES
+    ):
+        vuln_id = record.get("vuln_id")
+        raise SvdbError(f"unknown record_status {record_status!r} for {vuln_id}")
 
     severity = _adjusted_severity(record)
     if record_status == "rejected":
@@ -162,13 +189,35 @@ def _adjusted_severity(record: dict[str, Any]) -> Severity:
     return None
 
 
-def _is_number(value: object) -> bool:
+def _is_number(value: object) -> TypeGuard[int | float]:
+    # bool is a subclass of int, but JSON true and false are not numbers.
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-if __name__ == "__main__":
-    import sys
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run the command line, and return its exit status.
 
-    for arg in sys.argv[1:]:
-        status, severity = get_adjusted_severity(arg)
-        print(f"{arg}\t{status}\t{severity}")
+    Prints one tab-separated line per id to stdout: the id, the status and the
+    adjusted severity. Errors go to stderr, and make the exit status 1.
+    """
+    parser = argparse.ArgumentParser(
+        description="Look up CVE or GHSA ids in SVDB, the Structured Vulnerability"
+        " Database (https://svdb.positive.security/).",
+    )
+    parser.add_argument("vuln_ids", nargs="+", metavar="ID", help="a CVE or GHSA id")
+    args = parser.parse_args(argv)
+
+    exit_status = 0
+    for vuln_id in args.vuln_ids:
+        try:
+            status, severity = get_adjusted_severity(vuln_id)
+        except (ValueError, SvdbError) as exc:
+            print(f"{parser.prog}: error: {exc}", file=sys.stderr)
+            exit_status = 1
+        else:
+            print(f"{vuln_id}\t{status}\t{severity}")
+    return exit_status
+
+
+if __name__ == "__main__":
+    sys.exit(main())

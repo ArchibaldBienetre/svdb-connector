@@ -18,13 +18,16 @@ if status is Status.OK:
     print(f"adjusted severity: {severity}")  # adjusted severity: 6.0
 ```
 
-From the command line:
+From the command line, which prints one tab-separated line per id:
 
 ```console
 $ python svdb_connector.py CVE-2026-120614 GHSA-m5w8-4gq2-6f8x
 CVE-2026-120614	OK	6.0
 GHSA-m5w8-4gq2-6f8x	OK	7.0
 ```
+
+Errors, such as an invalid id or an unreachable SVDB, go to stderr and make the
+exit status 1. `--help` shows the usage.
 
 ## Interface
 
