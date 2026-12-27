@@ -1,0 +1,13 @@
+# What CI needs beyond the tests: building the package and type checking.
+# It includes the test and runtime requirements, so this one file installs
+# everything: python -m pip install -r requirements-dev.txt
+
+-r requirements-tests.txt
+
+# Builds the wheel and sdist (python -m build). setuptools, which does the
+# building, is declared in pyproject.toml's [build-system] table, and build
+# installs it from there into a temporary build environment.
+build>=1.0
+# Type checks the code in strict mode. 1.12 is the first version that supports
+# the `type` statement by default.
+mypy>=1.12

@@ -1,8 +1,8 @@
-# Tools for checking the code: tests, coverage and type checking. The module
-# itself needs only the standard library.
+# What running the tests needs, on top of the runtime requirements.
 # Install with: python -m pip install -r requirements-tests.txt
 
-# 7.2 is the first version with the exclude_also setting used in pyproject.toml.
+-r requirements.txt
+
+# Runs the tests and measures their coverage. 7.2 is the first version with the
+# exclude_also setting used in pyproject.toml.
 coverage>=7.2
-# 1.12 is the first version that supports the `type` statement by default.
-mypy>=1.12

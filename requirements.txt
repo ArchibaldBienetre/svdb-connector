@@ -1,0 +1,5 @@
+# What the module needs at runtime: nothing beyond Python's standard library.
+# Install with: python -m pip install -r requirements.txt
+#
+# pyproject.toml reads this file for the package's dependencies, so list plain
+# requirements only (such as "requests>=2.31"), no "-r" lines or pip options.

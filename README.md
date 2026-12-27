@@ -71,11 +71,21 @@ have terms (see [Licence and sources](https://svdb.positive.security/legal)).
 
 ## Development
 
+The dependencies are in three requirements files. Each includes the one before
+it:
+
+| File | For | Contains |
+|---|---|---|
+| `requirements.txt` | running the module | nothing: the standard library is enough |
+| `requirements-tests.txt` | running the tests | coverage |
+| `requirements-dev.txt` | CI: building and type checking | build, mypy |
+
 ```console
+pip install -r requirements-dev.txt       # everything below
 python -m unittest -v                     # the tests mock all HTTP requests
-pip install -r requirements-tests.txt
-python -m mypy                            # type check, in strict mode
 python -m coverage run -m unittest && python -m coverage report
+python -m mypy                            # type check, in strict mode
+python -m build                           # wheel and sdist, in dist/
 ```
 
 The code is fully typed: mypy runs in strict mode (configured in
