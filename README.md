@@ -70,7 +70,7 @@ have terms (see [Licence and sources](https://svdb.positive.security/legal)).
 
 ```console
 python -m unittest -v                     # the tests mock all HTTP requests
-pip install coverage
+pip install -r requirements-tests.txt
 python -m coverage run -m unittest && python -m coverage report
 ```
 

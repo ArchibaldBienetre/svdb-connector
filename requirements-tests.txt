@@ -1,0 +1,5 @@
+# Tools for running the tests. The module itself needs only the standard library.
+# Install with: python -m pip install -r requirements-tests.txt
+
+# 7.2 is the first version with the exclude_also setting used in pyproject.toml.
+coverage>=7.2
